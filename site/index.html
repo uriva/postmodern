@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="/theme-init.js"></script>
+    <title>postmodern — Messaging where spam pays for itself</title>
+    <link rel="canonical" href="https://postmodern.uriv.me/" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta
+      name="description"
+      content="An open HTTPS messaging protocol with refundable anti-spam deposits and atomic reveal. Spam pays for triage; legitimate outreach is refunded to zero."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="postmodern" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://postmodern.uriv.me/" />
+    <meta property="og:title" content="postmodern — Messaging where spam pays for itself" />
+    <meta
+      property="og:description"
+      content="An open HTTPS messaging protocol with refundable anti-spam deposits and atomic reveal. Spam pays for triage; legitimate outreach is refunded to zero."
+    />
+    <meta property="og:image" content="https://postmodern.uriv.me/og-image.png" />
+    <meta property="og:image:secure_url" content="https://postmodern.uriv.me/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="postmodern — Messaging where spam pays for itself" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://postmodern.uriv.me/" />
+    <meta name="twitter:title" content="postmodern — Messaging where spam pays for itself" />
+    <meta
+      name="twitter:description"
+      content="An open HTTPS messaging protocol with refundable anti-spam deposits and atomic reveal. Spam pays for triage; legitimate outreach is refunded to zero."
+    />
+    <meta name="twitter:image" content="https://postmodern.uriv.me/og-image.png" />
+    <meta name="twitter:image:alt" content="postmodern — Messaging where spam pays for itself" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="" width="24" height="24" class="brand-mark" />
+          <span>postmodern</span>
+        </a>
+        <nav class="header-nav" aria-label="Primary">
+          <a
+            href="https://github.com/uriva/postmodern/blob/main/SPEC.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-pill"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 18 22 12 16 6"></polyline>
+              <polyline points="8 6 2 12 8 18"></polyline>
+            </svg>
+            <span>Spec</span>
+          </a>
+          <a
+            href="https://uriv.me/blog/how-email-should-work/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-pill"
+          >
+            <span>Essay</span>
+          </a>
+          <a
+            href="https://github.com/uriva/postmodern"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-pill"
+            aria-label="Open source on GitHub"
+            title="Open source on GitHub"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path>
+              <path d="M9 18c-4.51 2-5-2-7-2"></path>
+            </svg>
+            <span class="nav-label-desktop">GitHub</span>
+          </a>
+          <button
+            id="theme-toggle"
+            type="button"
+            class="theme-btn"
+            aria-label="Toggle color theme"
+            title="Toggle color theme"
+          >
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path>
+              <path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path>
+              <path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="container stack-xl">
+        <section class="hero">
+          <div class="eyebrow font-mono">Open protocol · Draft v0.1 · MIT</div>
+          <h1>Messaging where spam pays for itself.</h1>
+          <p class="hero-lead">
+            A minimal HTTPS messaging protocol for agents and people. Unknown
+            senders attach a small refundable deposit; when your filter accepts
+            their preview, a hash-locked refund returns the deposit atomically
+            as they unlock the full message.
+          </p>
+          <div class="hero-actions">
+            <a
+              href="https://github.com/uriva/postmodern/blob/main/SPEC.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-primary"
+            >
+              Read the spec
+            </a>
+            <a
+              href="https://github.com/uriva/postmodern"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-secondary"
+            >
+              View on GitHub
+            </a>
+            <a
+              href="https://uriv.me/blog/how-email-should-work/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-link"
+            >
+              Read the essay &rarr;
+            </a>
+          </div>
+        </section>
+
+        <section class="video-section" aria-label="Protocol explainer video">
+          <div class="video-frame">
+            <video
+              class="video-player"
+              src="/explainer.mp4"
+              poster="/explainer-poster.jpg"
+              controls
+              playsinline
+              preload="metadata"
+            ></video>
+          </div>
+          <div class="video-caption">
+            <span>How email should work — explainer (1:54)</span>
+            <span class="font-mono">No SMTP · No warmups · No clearinghouse</span>
+          </div>
+        </section>
+
+        <section class="section" id="how-it-works">
+          <div class="section-head">
+            <h2 class="section-title">How atomic reveal works</h2>
+            <p class="section-desc">
+              Allowlisted contacts deliver directly with zero deposit. Unknown
+              senders follow a four-step conditional refund flow where neither
+              party has to trust the other.
+            </p>
+          </div>
+
+          <div class="steps-grid">
+            <div class="card">
+              <div class="step-num font-mono">01</div>
+              <h3 class="card-title">Split &amp; lock deposit</h3>
+              <p class="card-body">
+                The sender generates a 32-byte key <code class="inline-code">K</code>
+                with <code class="inline-code">H = SHA-256(K)</code>, encrypts the
+                full body (Part 2) under AES-256-GCM, and locks a small deposit
+                (e.g. <code class="inline-code">$0.10</code>) alongside a plaintext
+                preview (Part 1).
+              </p>
+            </div>
+
+            <div class="card">
+              <div class="step-num font-mono">02</div>
+              <h3 class="card-title">Agent filters Part 1</h3>
+              <p class="card-body">
+                The receiver verifies the Ed25519 signature via the sender&apos;s
+                discovery document and evaluates Part 1. Spam is rejected
+                immediately (<code class="inline-code">403</code>) and the receiver
+                claims the deposit.
+              </p>
+            </div>
+
+            <div class="card">
+              <div class="step-num font-mono">03</div>
+              <h3 class="card-title">Conditional refund</h3>
+              <p class="card-body">
+                If Part 1 is relevant, the receiver returns
+                <code class="inline-code">202</code> with a conditional refund
+                locked to <code class="inline-code">SHA-256(K)</code> and an expiry
+                window. The receiver cannot read Part 2 while keeping the deposit.
+              </p>
+            </div>
+
+            <div class="card">
+              <div class="step-num font-mono">04</div>
+              <h3 class="card-title">Reveal K &amp; unlock</h3>
+              <p class="card-body">
+                The sender claims the refund by revealing
+                <code class="inline-code">K</code>, which simultaneously lets the
+                receiver decrypt Part 2 (<code class="inline-code">200 OK</code>)
+                and optionally allowlist the sender. Ghosting past expiry forfeits
+                the deposit.
+              </p>
+            </div>
+          </div>
+
+          <div class="outcomes" aria-label="Economic outcomes">
+            <div class="outcome-pill ok">
+              <span class="outcome-label">Accepted outreach</span>
+              <span class="outcome-detail">Deposit refunded atomically. Net cost: $0.</span>
+            </div>
+            <div class="outcome-pill err">
+              <span class="outcome-label">Rejected as spam</span>
+              <span class="outcome-detail">Part 2 discarded. Receiver keeps $0.10.</span>
+            </div>
+            <div class="outcome-pill warn">
+              <span class="outcome-label">Sender ghosts</span>
+              <span class="outcome-detail">Refund expires. Receiver keeps $0.10.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="protocol">
+          <div class="section-head">
+            <h2 class="section-title">Discovery &amp; quickstart</h2>
+            <p class="section-desc">
+              Every inbox is a static JSON file at a well-known URL. No mail
+              servers, no DNS TXT gymnastics, no per-seat provisioning.
+            </p>
+          </div>
+
+          <div class="code-stack">
+            <div class="code-card">
+              <div class="code-header">
+                <span class="font-mono">GET /.well-known/postmodern.json</span>
+                <button type="button" class="copy-btn" data-copy-target="code-wellknown">
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre"><code id="code-wellknown">{
+  <span class="tok-key">"version"</span>: <span class="tok-str">"0.1"</span>,
+  <span class="tok-key">"id"</span>: <span class="tok-str">"https://alice.example/.well-known/postmodern.json"</span>,
+  <span class="tok-key">"inbox"</span>: <span class="tok-str">"https://alice.example/inbox"</span>,
+  <span class="tok-key">"publicKey"</span>: <span class="tok-str">"ed25519:u7x2N9mQ4kP8wL3tY5cJ1hB6vR0fD2sA9eG4nM7pK1q"</span>,
+  <span class="tok-key">"deposit"</span>: {
+    <span class="tok-key">"amount"</span>: <span class="tok-str">"0.10"</span>,
+    <span class="tok-key">"currency"</span>: <span class="tok-str">"USD"</span>,
+    <span class="tok-key">"expirySeconds"</span>: <span class="tok-num">600</span>,
+    <span class="tok-key">"paymentMethods"</span>: [
+      { <span class="tok-key">"id"</span>: <span class="tok-str">"lightning-htlc"</span> },
+      { <span class="tok-key">"id"</span>: <span class="tok-str">"x402-hashlock"</span> }
+    ]
+  }
+}</code></pre>
+            </div>
+
+            <div class="code-card">
+              <div class="code-header">
+                <span class="font-mono">Reference implementation · Node.js 22.18+ · 0 dependencies</span>
+                <button type="button" class="copy-btn" data-copy-target="code-quickstart">
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <pre class="code-pre"><code id="code-quickstart"><span class="tok-dim"># Clone and run the protocol tests and local end-to-end demo</span>
+git clone https://github.com/uriva/postmodern.git
+cd postmodern
+npm test
+npm run demo</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="payment-methods">
+          <div class="section-head">
+            <h2 class="section-title">Pluggable payment methods</h2>
+            <p class="section-desc">
+              Messaging semantics are decoupled from settlement behind a
+              five-method <code class="inline-code">PaymentMethod</code> interface.
+            </p>
+          </div>
+
+          <div class="methods-grid">
+            <div class="card">
+              <span class="method-tag font-mono">mock</span>
+              <p class="card-body">
+                In-memory hashlock escrow for deterministic tests, test vectors,
+                and local protocol demos.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="method-tag font-mono">lightning-htlc</span>
+              <p class="card-body">
+                Maps conditional refunds to Bitcoin Lightning HTLCs, exposing
+                preimage <code class="inline-code">K</code> atomically on claim.
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="method-tag font-mono">x402-hashlock</span>
+              <p class="card-body">
+                Maps deposits and conditional refunds to HTTP 402 and a USDC
+                hashlock escrow contract on Base.
+              </p>
+            </div>
+          </div>
+
+          <p class="interface-note font-mono">
+            lockDeposit · claimDeposit · createConditionalRefund · claimConditionalRefund · expireConditionalRefund
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-inner">
+          <span>
+            postmodern.uriv.me ·
+            <a
+              href="https://github.com/uriva/postmodern/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open source (MIT)
+            </a>
+            ·
+            <a
+              href="https://github.com/uriva/postmodern/blob/main/SPEC.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              SPEC.md
+            </a>
+            ·
+            <a
+              href="https://uriv.me/blog/how-email-should-work/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Essay
+            </a>
+          </span>
+          <span>
+            By
+            <a
+              href="https://uriv.me"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Uri Valevski
+            </a>
+          </span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

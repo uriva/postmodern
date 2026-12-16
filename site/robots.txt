@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://postmodern.uriv.me/sitemap.xml
