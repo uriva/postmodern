@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/uriva/postmodern/schemas/envelope.schema.json",
   "title": "Postmodern Signed Envelope (v0.1)",
-  "description": "Signed message envelope submitted to a receiver inbox via POST.",
+  "description": "Hybrid post-quantum signed message envelope submitted to a receiver inbox via POST.",
   "type": "object",
   "required": ["version", "id", "from", "to", "timestamp", "mode", "part1", "signature"],
   "properties": {
@@ -36,25 +36,77 @@
       "enum": ["direct", "atomic-reveal"]
     },
     "part1": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["subject", "summary"],
-      "properties": {
-        "subject": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
+      "description": "Plaintext preview or hybrid post-quantum E2EE encrypted preview.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["subject", "summary"],
+          "properties": {
+            "encrypted": {
+              "type": "boolean",
+              "const": false
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "senderName": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
         },
-        "summary": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2000
-        },
-        "senderName": {
-          "type": "string",
-          "maxLength": 128
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "encrypted",
+            "suite",
+            "algorithm",
+            "x25519EphemeralPublicKey",
+            "mlKem768Ciphertext",
+            "iv",
+            "ciphertext"
+          ],
+          "properties": {
+            "encrypted": {
+              "type": "boolean",
+              "const": true
+            },
+            "suite": {
+              "type": "string",
+              "const": "x25519+ml-kem-768"
+            },
+            "algorithm": {
+              "type": "string",
+              "const": "aes-256-gcm"
+            },
+            "x25519EphemeralPublicKey": {
+              "type": "string",
+              "pattern": "^x25519:[A-Za-z0-9_-]{43}$"
+            },
+            "mlKem768Ciphertext": {
+              "type": "string",
+              "pattern": "^ml-kem-768-ct:[A-Za-z0-9_-]{1451}$"
+            },
+            "iv": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16}$"
+            },
+            "ciphertext": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
         }
-      }
+      ]
     },
     "body": {
       "type": "string",
@@ -63,11 +115,34 @@
     "part2": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["algorithm", "iv", "ciphertext", "secretHash"],
+      "required": [
+        "suite",
+        "algorithm",
+        "x25519EphemeralPublicKey",
+        "mlKem768Ciphertext",
+        "iv",
+        "ciphertext",
+        "secretHash"
+      ],
       "properties": {
+        "suite": {
+          "type": "string",
+          "const": "x25519+ml-kem-768",
+          "description": "Hybrid KEM combined with preimage K via HKDF-SHA-256."
+        },
         "algorithm": {
           "type": "string",
           "const": "aes-256-gcm"
+        },
+        "x25519EphemeralPublicKey": {
+          "type": "string",
+          "pattern": "^x25519:[A-Za-z0-9_-]{43}$",
+          "description": "Sender ephemeral 32-byte X25519 public key encoded as unpadded base64url with an x25519: prefix."
+        },
+        "mlKem768Ciphertext": {
+          "type": "string",
+          "pattern": "^ml-kem-768-ct:[A-Za-z0-9_-]{1451}$",
+          "description": "1088-byte ML-KEM-768 ciphertext encapsulated to the recipient's mlKem768 public key."
         },
         "iv": {
           "type": "string",
@@ -82,7 +157,7 @@
         "secretHash": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
-          "description": "Lowercase hex SHA-256 digest of the 32-byte encryption key K."
+          "description": "Lowercase hex SHA-256 digest of the 32-byte preimage K."
         }
       }
     },
@@ -110,9 +185,24 @@
       }
     },
     "signature": {
-      "type": "string",
-      "pattern": "^ed25519:[A-Za-z0-9_-]{86}$",
-      "description": "64-byte Ed25519 signature over the canonical envelope signing input, encoded as unpadded base64url with an ed25519: prefix."
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suite", "ed25519", "mlDsa65"],
+      "description": "Hybrid Ed25519 + ML-DSA-65 signature over the canonical envelope signing input; both signatures must verify.",
+      "properties": {
+        "suite": {
+          "type": "string",
+          "const": "ed25519+ml-dsa-65"
+        },
+        "ed25519": {
+          "type": "string",
+          "pattern": "^ed25519:[A-Za-z0-9_-]{86}$"
+        },
+        "mlDsa65": {
+          "type": "string",
+          "pattern": "^ml-dsa-65:[A-Za-z0-9_-]{4412}$"
+        }
+      }
     }
   },
   "oneOf": [

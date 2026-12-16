@@ -1,7 +1,13 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { decryptPart2, verifyEnvelopeSignature } from "./crypto.ts";
-import type { Ed25519Identity } from "./crypto.ts";
+import {
+  decryptPart1,
+  decryptPart2,
+  exportPublicKeys,
+  isEncryptedPart1,
+  verifyEnvelopeSignature,
+} from "./crypto.ts";
+import type { PostmodernIdentity } from "./crypto.ts";
 import { parseAmountUnits, PaymentError } from "./payment.ts";
 import type { PaymentMethod } from "./payment.ts";
 import { PROTOCOL_VERSION } from "./types.ts";
@@ -34,18 +40,21 @@ export interface DeliveredMessage {
   timestamp: string;
   mode: "direct" | "atomic-reveal";
   part1: Part1Preview;
+  part1Encrypted: boolean;
   body: string;
   deliveredAt: string;
 }
 
 interface PendingRevealRecord {
   envelope: AtomicRevealEnvelope;
+  resolvedPart1: Part1Preview;
+  part1Encrypted: boolean;
   refund: RefundDetails;
   allowlistSender: boolean;
 }
 
 export interface PostmodernServerOptions {
-  identity: Ed25519Identity;
+  identity: PostmodernIdentity;
   depositAmount: string;
   currency: string;
   expirySeconds: number;
@@ -60,7 +69,7 @@ export interface PostmodernServerOptions {
 const DEFAULT_REPLAY_WINDOW_MS = 5 * 60 * 1000;
 
 export class PostmodernServer {
-  private readonly identity: Ed25519Identity;
+  private readonly identity: PostmodernIdentity;
   private readonly depositAmount: string;
   private readonly currency: string;
   private readonly expirySeconds: number;
@@ -122,7 +131,7 @@ export class PostmodernServer {
       version: PROTOCOL_VERSION,
       id: this.discoveryUrl,
       inbox: this.inboxUrl,
-      publicKey: this.identity.publicKeyString,
+      publicKeys: exportPublicKeys(this.identity),
       deposit: this.getDepositTerms(),
     };
   }
@@ -205,9 +214,35 @@ export class PostmodernServer {
       };
     }
 
-    const validSignature = await verifyEnvelopeSignature(envelope, senderDoc.publicKey);
+    const validSignature = await verifyEnvelopeSignature(envelope, senderDoc.publicKeys.signing);
     if (!validSignature) {
-      return { status: 401, body: { error: "Invalid Ed25519 envelope signature" } };
+      return { status: 401, body: { error: "Invalid hybrid Ed25519 + ML-DSA-65 envelope signature" } };
+    }
+
+    let resolvedPart1: Part1Preview;
+    let part1Encrypted = false;
+    if (isEncryptedPart1(envelope.part1)) {
+      part1Encrypted = true;
+      try {
+        resolvedPart1 = await decryptPart1({
+          part1: envelope.part1,
+          recipientIdentity: this.identity,
+          messageId: envelope.id,
+          from: envelope.from,
+          to: envelope.to,
+        });
+      } catch (err) {
+        return {
+          status: 400,
+          body: { error: `Failed to decrypt encrypted Part 1: ${(err as Error).message}` },
+        };
+      }
+    } else {
+      resolvedPart1 = {
+        subject: envelope.part1.subject,
+        summary: envelope.part1.summary,
+        ...(envelope.part1.senderName !== undefined ? { senderName: envelope.part1.senderName } : {}),
+      };
     }
 
     if (envelope.mode === "direct") {
@@ -232,7 +267,8 @@ export class PostmodernServer {
         to: envelope.to,
         timestamp: envelope.timestamp,
         mode: "direct",
-        part1: envelope.part1,
+        part1: resolvedPart1,
+        part1Encrypted,
         body: envelope.body,
         deliveredAt,
       });
@@ -284,7 +320,7 @@ export class PostmodernServer {
     }
 
     this.seenMessageIds.add(envelope.id);
-    const filterDecision = await this.filterPart1(envelope.part1, envelope);
+    const filterDecision = await this.filterPart1(resolvedPart1, envelope);
 
     if (filterDecision.decision === "reject") {
       await method.claimDeposit(deposit.depositId);
@@ -317,6 +353,8 @@ export class PostmodernServer {
 
     this.pendingReveals.set(envelope.id, {
       envelope,
+      resolvedPart1,
+      part1Encrypted,
       refund: refundDetails,
       allowlistSender: filterDecision.allowlistSender ?? false,
     });
@@ -375,6 +413,7 @@ export class PostmodernServer {
       plaintext = await decryptPart2({
         part2: pending.envelope.part2,
         secretKey: refund.revealedSecretHex,
+        recipientIdentity: this.identity,
         messageId: pending.envelope.id,
         from: pending.envelope.from,
         to: pending.envelope.to,
@@ -400,7 +439,8 @@ export class PostmodernServer {
       to: pending.envelope.to,
       timestamp: pending.envelope.timestamp,
       mode: "atomic-reveal",
-      part1: pending.envelope.part1,
+      part1: pending.resolvedPart1,
+      part1Encrypted: pending.part1Encrypted,
       body: plaintext,
       deliveredAt,
     });

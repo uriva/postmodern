@@ -1,5 +1,5 @@
 import { PostmodernClient } from "./client.ts";
-import { generateEd25519Identity } from "./crypto.ts";
+import { generateIdentity } from "./crypto.ts";
 import { MockPaymentMethod } from "./payment.ts";
 import { PostmodernServer } from "./server.ts";
 
@@ -9,10 +9,10 @@ async function main(): Promise<void> {
 
   const escrow = new MockPaymentMethod({ now: clock });
 
-  const bobIdentity = await generateEd25519Identity();
-  const aliceIdentity = await generateEd25519Identity();
-  const spammerIdentity = await generateEd25519Identity();
-  const ghostIdentity = await generateEd25519Identity();
+  const bobIdentity = await generateIdentity();
+  const aliceIdentity = await generateIdentity();
+  const spammerIdentity = await generateIdentity();
+  const ghostIdentity = await generateIdentity();
 
   const spamKeywords = ["guaranteed 10x", "crypto giveaway", "urgent wire"];
 
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
     },
   });
 
-  // Minimal discovery servers for each sender so Bob can verify their Ed25519 public keys.
+  // Minimal discovery servers for each sender so Bob can verify their hybrid PQ public keys.
   const makeSenderDiscoveryServer = (identity: typeof aliceIdentity) =>
     new PostmodernServer({
       identity,
@@ -83,12 +83,16 @@ async function main(): Promise<void> {
       now: clock,
     });
 
-    console.log("Postmodern v0.1 end-to-end demo");
-    console.log("-------------------------------");
+    console.log("Postmodern v0.1 end-to-end demo (Hybrid Post-Quantum)");
+    console.log("-----------------------------------------------------");
+    console.log(`Signing suite    : ${bobIdentity.publicKeys.signing.suite}`);
+    console.log(`Encryption suite : ${bobIdentity.publicKeys.encryption.suite}`);
     console.log(`Bob discovery URL: ${bobServer.discoveryUrl}`);
-    console.log(`Initial balances: Alice=$${escrow.getBalance(aliceServer.discoveryUrl)} Spammer=$${escrow.getBalance(spammerServer.discoveryUrl)} Ghost=$${escrow.getBalance(ghostServer.discoveryUrl)} Bob=$${escrow.getBalance(bobServer.discoveryUrl)}\n`);
+    console.log(
+      `Initial balances : Alice=$${escrow.getBalance(aliceServer.discoveryUrl)} Spammer=$${escrow.getBalance(spammerServer.discoveryUrl)} Ghost=$${escrow.getBalance(ghostServer.discoveryUrl)} Bob=$${escrow.getBalance(bobServer.discoveryUrl)}\n`,
+    );
 
-    // 1. Happy path: Alice (unknown sender) sends a legitimate message with atomic reveal.
+    // 1. Happy path: Alice (unknown sender) sends a legitimate message with hybrid PQ atomic reveal.
     const happy = await alice.sendAtomicReveal({
       to: bobServer.discoveryUrl,
       part1: {
@@ -98,13 +102,13 @@ async function main(): Promise<void> {
       },
       part2Plaintext: "CREATE INDEX CONCURRENTLY idx_events_created ON events (tenant_id, created_at DESC);",
     });
-    console.log("1) Legitimate cold outreach (atomic reveal):");
+    console.log("1) Legitimate cold outreach (hybrid PQ atomic reveal):");
     console.log(`   initial status : ${happy.initialReceipt.status} (deposit: ${happy.initialReceipt.depositDisposition})`);
     console.log(`   final status   : ${happy.finalReceipt?.status} (deposit: ${happy.finalReceipt?.depositDisposition})`);
     console.log(`   decrypted Part2: ${bobServer.getDeliveredMessages().at(-1)?.body}`);
     console.log(`   balances       : Alice=$${escrow.getBalance(aliceServer.discoveryUrl)} Bob=$${escrow.getBalance(bobServer.discoveryUrl)}\n`);
 
-    // 2. Allowlisted 0-deposit fast path: Alice was allowlisted after acceptance.
+    // 2. Allowlisted 0-deposit fast path with optional Part 1 E2EE.
     const allowlisted = await alice.sendDirect({
       to: bobServer.discoveryUrl,
       part1: {
@@ -113,9 +117,11 @@ async function main(): Promise<void> {
         senderName: "Alice",
       },
       body: "p99 dropped from 180ms to 42ms on 10M rows.",
+      encryptPart1: true,
     });
-    console.log("2) Follow-up from allowlisted sender (0-deposit fast path):");
+    console.log("2) Follow-up from allowlisted sender (0-deposit fast path + E2EE Part 1):");
     console.log(`   http status    : ${allowlisted.httpStatus}`);
+    console.log(`   part1 encrypted: ${allowlisted.envelope.part1.encrypted === true}`);
     console.log(`   receipt status : ${allowlisted.receipt.status} (deposit: ${allowlisted.receipt.depositDisposition})`);
     console.log(`   balances       : Alice=$${escrow.getBalance(aliceServer.discoveryUrl)} Bob=$${escrow.getBalance(bobServer.discoveryUrl)}\n`);
 

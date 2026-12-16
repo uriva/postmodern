@@ -1,10 +1,11 @@
-import { encryptPart2, signEnvelope } from "./crypto.ts";
-import type { Ed25519Identity } from "./crypto.ts";
+import { encryptPart1, encryptPart2, signEnvelope } from "./crypto.ts";
+import type { PostmodernIdentity } from "./crypto.ts";
 import type { PaymentMethod } from "./payment.ts";
 import { PROTOCOL_VERSION } from "./types.ts";
 import type {
   AtomicRevealEnvelope,
   DirectEnvelope,
+  Part1Payload,
   Part1Preview,
   Receipt,
   WellKnownDocument,
@@ -12,7 +13,7 @@ import type {
 
 export interface PostmodernClientOptions {
   discoveryUrl: string;
-  identity: Ed25519Identity;
+  identity: PostmodernIdentity;
   paymentMethods?: PaymentMethod[];
   now?: () => number;
 }
@@ -35,7 +36,7 @@ export interface AtomicRevealSendResult {
 
 export class PostmodernClient {
   readonly discoveryUrl: string;
-  private readonly identity: Ed25519Identity;
+  private readonly identity: PostmodernIdentity;
   private readonly paymentMethods = new Map<string, PaymentMethod>();
   private readonly now: () => number;
 
@@ -62,10 +63,21 @@ export class PostmodernClient {
     to: string;
     part1: Part1Preview;
     body: string;
+    encryptPart1?: boolean;
     messageId?: string;
   }): Promise<DirectSendResult> {
     const doc = await this.discover(params.to);
     const messageId = params.messageId ?? `msg_${crypto.randomUUID()}`;
+    const part1Payload: Part1Payload = params.encryptPart1
+      ? await encryptPart1({
+          part1: params.part1,
+          recipientEncryption: doc.publicKeys.encryption,
+          messageId,
+          from: this.discoveryUrl,
+          to: doc.id,
+        })
+      : params.part1;
+
     const unsigned = {
       version: PROTOCOL_VERSION,
       id: messageId,
@@ -73,10 +85,10 @@ export class PostmodernClient {
       to: doc.id,
       timestamp: new Date(this.now()).toISOString(),
       mode: "direct" as const,
-      part1: params.part1,
+      part1: part1Payload,
       body: params.body,
     };
-    const envelope = await signEnvelope(unsigned, this.identity.privateKey) as DirectEnvelope;
+    const envelope = await signEnvelope(unsigned, this.identity) as DirectEnvelope;
 
     const res = await fetch(doc.inbox, {
       method: "POST",
@@ -95,6 +107,7 @@ export class PostmodernClient {
     to: string;
     part1: Part1Preview;
     part2Plaintext: string;
+    encryptPart1?: boolean;
     paymentMethodId?: string;
     messageId?: string;
     autoReveal?: boolean;
@@ -114,8 +127,19 @@ export class PostmodernClient {
     }
 
     const messageId = params.messageId ?? `msg_${crypto.randomUUID()}`;
+    const part1Payload: Part1Payload = params.encryptPart1
+      ? await encryptPart1({
+          part1: params.part1,
+          recipientEncryption: doc.publicKeys.encryption,
+          messageId,
+          from: this.discoveryUrl,
+          to: doc.id,
+        })
+      : params.part1;
+
     const encrypted = await encryptPart2({
       plaintext: params.part2Plaintext,
+      recipientEncryption: doc.publicKeys.encryption,
       messageId,
       from: this.discoveryUrl,
       to: doc.id,
@@ -136,7 +160,7 @@ export class PostmodernClient {
       to: doc.id,
       timestamp: new Date(this.now()).toISOString(),
       mode: "atomic-reveal" as const,
-      part1: params.part1,
+      part1: part1Payload,
       part2: encrypted.part2,
       payment: {
         method: paymentMethod.id,
@@ -146,7 +170,7 @@ export class PostmodernClient {
       },
     };
 
-    const envelope = await signEnvelope(unsigned, this.identity.privateKey) as AtomicRevealEnvelope;
+    const envelope = await signEnvelope(unsigned, this.identity) as AtomicRevealEnvelope;
 
     const postRes = await fetch(doc.inbox, {
       method: "POST",
@@ -201,6 +225,7 @@ export class PostmodernClient {
     to: string;
     part1: Part1Preview;
     body: string;
+    encryptPart1?: boolean;
     paymentMethodId?: string;
     messageId?: string;
   }): Promise<DirectSendResult | AtomicRevealSendResult> {
@@ -208,6 +233,7 @@ export class PostmodernClient {
       to: params.to,
       part1: params.part1,
       body: params.body,
+      encryptPart1: params.encryptPart1,
       messageId: params.messageId,
     });
     if (direct.httpStatus !== 402) {
@@ -217,6 +243,7 @@ export class PostmodernClient {
       to: params.to,
       part1: params.part1,
       part2Plaintext: params.body,
+      encryptPart1: params.encryptPart1,
       paymentMethodId: params.paymentMethodId,
       messageId: params.messageId,
       autoReveal: true,

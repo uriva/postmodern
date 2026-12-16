@@ -2,6 +2,9 @@ export const PROTOCOL_VERSION = "0.1" as const;
 
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
+export const SIGNING_SUITE = "ed25519+ml-dsa-65" as const;
+export const ENCRYPTION_SUITE = "x25519+ml-kem-768" as const;
+
 export interface PaymentMethodOffer {
   id: string;
   details?: Record<string, unknown>;
@@ -14,13 +17,45 @@ export interface DepositTerms {
   paymentMethods: PaymentMethodOffer[];
 }
 
+export interface WellKnownPublicKeys {
+  signing: {
+    suite: typeof SIGNING_SUITE;
+    ed25519: string;
+    mlDsa65: string;
+  };
+  encryption: {
+    suite: typeof ENCRYPTION_SUITE;
+    x25519: string;
+    mlKem768: string;
+  };
+}
+
 export interface WellKnownDocument {
   version: ProtocolVersion;
   id: string;
   inbox: string;
-  publicKey: string;
+  publicKeys: WellKnownPublicKeys;
   deposit: DepositTerms;
 }
+
+export interface PlaintextPart1 {
+  encrypted?: false;
+  subject: string;
+  summary: string;
+  senderName?: string;
+}
+
+export interface EncryptedPart1 {
+  encrypted: true;
+  suite: typeof ENCRYPTION_SUITE;
+  algorithm: "aes-256-gcm";
+  x25519EphemeralPublicKey: string;
+  mlKem768Ciphertext: string;
+  iv: string;
+  ciphertext: string;
+}
+
+export type Part1Payload = PlaintextPart1 | EncryptedPart1;
 
 export interface Part1Preview {
   subject: string;
@@ -29,10 +64,19 @@ export interface Part1Preview {
 }
 
 export interface EncryptedPart2 {
+  suite: typeof ENCRYPTION_SUITE;
   algorithm: "aes-256-gcm";
+  x25519EphemeralPublicKey: string;
+  mlKem768Ciphertext: string;
   iv: string;
   ciphertext: string;
   secretHash: string;
+}
+
+export interface HybridSignature {
+  suite: typeof SIGNING_SUITE;
+  ed25519: string;
+  mlDsa65: string;
 }
 
 export interface PaymentProof {
@@ -48,8 +92,8 @@ export interface BaseEnvelope {
   from: string;
   to: string;
   timestamp: string;
-  part1: Part1Preview;
-  signature: string;
+  part1: Part1Payload;
+  signature: HybridSignature;
 }
 
 export interface DirectEnvelope extends BaseEnvelope {

@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/uriva/postmodern/schemas/well-known.schema.json",
   "title": "Postmodern Well-Known Discovery Document (v0.1)",
-  "description": "Published at https://<domain>/.well-known/postmodern.json to advertise an inbox endpoint, Ed25519 public key, and refundable deposit terms.",
+  "description": "Published at https://<domain>/.well-known/postmodern.json to advertise an inbox endpoint, hybrid post-quantum public keys (Ed25519 + ML-DSA-65 signing and X25519 + ML-KEM-768 encryption), and refundable deposit terms.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "id", "inbox", "publicKey", "deposit"],
+  "required": ["version", "id", "inbox", "publicKeys", "deposit"],
   "properties": {
     "version": {
       "type": "string",
@@ -21,10 +21,55 @@
       "format": "uri",
       "description": "HTTPS endpoint that receives signed Postmodern envelopes via POST."
     },
-    "publicKey": {
-      "type": "string",
-      "pattern": "^ed25519:[A-Za-z0-9_-]{43}$",
-      "description": "Raw 32-byte Ed25519 public key encoded as unpadded base64url with an ed25519: prefix."
+    "publicKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signing", "encryption"],
+      "description": "Hybrid classical + post-quantum public keys for envelope signing and end-to-end encryption.",
+      "properties": {
+        "signing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["suite", "ed25519", "mlDsa65"],
+          "properties": {
+            "suite": {
+              "type": "string",
+              "const": "ed25519+ml-dsa-65"
+            },
+            "ed25519": {
+              "type": "string",
+              "pattern": "^ed25519:[A-Za-z0-9_-]{43}$",
+              "description": "Raw 32-byte Ed25519 public key encoded as unpadded base64url with an ed25519: prefix."
+            },
+            "mlDsa65": {
+              "type": "string",
+              "pattern": "^ml-dsa-65:[A-Za-z0-9_-]{2603}$",
+              "description": "Raw 1952-byte ML-DSA-65 (FIPS 204) public key encoded as unpadded base64url with an ml-dsa-65: prefix."
+            }
+          }
+        },
+        "encryption": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["suite", "x25519", "mlKem768"],
+          "properties": {
+            "suite": {
+              "type": "string",
+              "const": "x25519+ml-kem-768"
+            },
+            "x25519": {
+              "type": "string",
+              "pattern": "^x25519:[A-Za-z0-9_-]{43}$",
+              "description": "Raw 32-byte X25519 public key encoded as unpadded base64url with an x25519: prefix."
+            },
+            "mlKem768": {
+              "type": "string",
+              "pattern": "^ml-kem-768:[A-Za-z0-9_-]{1579}$",
+              "description": "Raw 1184-byte ML-KEM-768 (FIPS 203) encapsulation key encoded as unpadded base64url with an ml-kem-768: prefix."
+            }
+          }
+        }
+      }
     },
     "deposit": {
       "type": "object",

@@ -9,11 +9,20 @@
   },
   "scripts": {
     "demo": "node src/demo.ts",
-    "test": "node --test test/protocol.test.ts"
+    "keygen": "node src/keygen.ts",
+    "test": "node --test test/protocol.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/uriva/postmodern.git"
   },
-  "homepage": "https://github.com/uriva/postmodern"
+  "homepage": "https://github.com/uriva/postmodern",
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
 }

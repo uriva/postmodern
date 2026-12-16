@@ -30,18 +30,21 @@ Schema: `schemas/well-known.schema.json`
 - `version` (string, required): Must be `"0.1"`.
 - `id` (URI string, required): Canonical URL of this discovery document. Also serves as the participant's protocol identifier (`from` / `to`).
 - `inbox` (URI string, required): HTTPS endpoint accepting `POST` envelope submissions.
-- `publicKey` (string, required): Ed25519 public key encoded as `ed25519:<base64url(raw_32_bytes)>` (unpadded base64url, 43 characters after the prefix).
+- `publicKeys` (object, required): Hybrid classical + post-quantum public keys (NIST FIPS 203 & 204):
+  - `signing`: `{ suite: "ed25519+ml-dsa-65", ed25519: "ed25519:<base64url(32B)>", mlDsa65: "ml-dsa-65:<base64url(1952B)>" }`
+  - `encryption`: `{ suite: "x25519+ml-kem-768", x25519: "x25519:<base64url(32B)>", mlKem768: "ml-kem-768:<base64url(1184B)>" }`
 - `deposit` (object, required):
   - `amount` (decimal string, required): Required deposit amount, matching `^[0-9]+(\.[0-9]{1,6})?$`.
   - `currency` (string, required): Currency or unit identifier (for example `"USD"`, `"USDC"`, `"SAT"`).
   - `expirySeconds` (integer, required): Seconds after acceptance before an unclaimed conditional refund expires.
   - `paymentMethods` (non-empty array, required): Ordered list of `{ id, details? }` offers accepted by the inbox.
 
-## 3. Envelope Format and Ed25519 Signing
+## 3. Envelope Format and Hybrid Post-Quantum Signing
 
 Schema: `schemas/envelope.schema.json`
 
 All messages are submitted as signed JSON envelopes via `POST` to the recipient's `inbox` URL.
+Tooling (`npm run keygen` / `generateIdentity()`) generates hybrid keypairs and `/.well-known/postmodern.json` snippets.
 
 ### 3.1 Common Fields
 
@@ -51,8 +54,8 @@ All messages are submitted as signed JSON envelopes via `POST` to the recipient'
 - `to`: Receiver's discovery document URI.
 - `timestamp`: ISO-8601 UTC timestamp (`date-time`). Receivers SHOULD reject envelopes outside a bounded replay window (default 5 minutes) and MUST reject duplicate `id` values.
 - `mode`: Either `"direct"` or `"atomic-reveal"`.
-- `part1`: `{ subject, summary, senderName? }` plaintext preview.
-- `signature`: `ed25519:<base64url(sig_64_bytes)>`.
+- `part1`: Plaintext `{ encrypted?: false, subject, summary, senderName? }` or hybrid E2EE `{ encrypted: true, suite: "x25519+ml-kem-768", algorithm: "aes-256-gcm", x25519EphemeralPublicKey, mlKem768Ciphertext, iv, ciphertext }`.
+- `signature`: `{ suite: "ed25519+ml-dsa-65", ed25519: "ed25519:<base64url(64B)>", mlDsa65: "ml-dsa-65:<base64url(3309B)>" }`. Both signatures MUST verify.
 
 ### 3.2 Canonical Signing Input
 
@@ -67,31 +70,33 @@ timestamp:<timestamp>
 mode:<mode>
 part1:<sha256_hex(canonical_part1_json)>
 body:<sha256_hex(body) or empty>
-part2:<algorithm>:<iv>:<secretHash>:<sha256_hex(ciphertext)> or empty
+part2:<suite>:<algorithm>:<x25519EphemeralPublicKey>:<sha256_hex(mlKem768Ciphertext)>:<iv>:<secretHash>:<sha256_hex(ciphertext)> or empty
 payment:<method>:<depositId>:<amount>:<currency> or empty
 ```
 
 Where `canonical_part1_json` is:
 
-```json
-{"subject":<part1.subject>,"summary":<part1.summary>,"senderName":<part1.senderName ?? "">}
-```
+- For plaintext `part1`: `{"subject":<part1.subject>,"summary":<part1.summary>,"senderName":<part1.senderName ?? "">}`
+- For encrypted `part1` (`encrypted: true`): `{"encrypted":true,"suite":<suite>,"algorithm":<algorithm>,"x25519EphemeralPublicKey":<pk>,"mlKem768Ciphertext":<ct>,"iv":<iv>,"ciphertext":<ciphertext>}`
 
-serialized with keys in the exact order `subject`, `summary`, `senderName` and no extra whitespace.
+serialized with keys in the exact order shown and no extra whitespace.
 
 - In `"direct"` mode: `body` is `body:<sha256_hex(body)>`, while `part2:` and `payment:` have empty values after the colon.
 - In `"atomic-reveal"` mode: `body:` has an empty value after the colon, while `part2:` and `payment:` are populated as shown.
 
-Receivers MUST resolve `envelope.from` over HTTPS, extract `publicKey`, and verify `envelope.signature` before inspecting `part1` for delivery or settlement.
+Receivers MUST resolve `envelope.from` over HTTPS, extract `publicKeys.signing`, and verify BOTH `ed25519` and `mlDsa65` signatures in `envelope.signature` before inspecting `part1` for delivery or settlement.
 
-## 4. Atomic Reveal Cryptography
+## 4. Hybrid Post-Quantum Encryption & Atomic Reveal
 
-In `"atomic-reveal"` mode, the sender performs the following before submitting the envelope:
+When `K` (32-byte preimage, `H = SHA-256(K)`) is revealed to claim a Lightning HTLC or on-chain hashlock refund, `K` becomes visible to third parties. To guarantee post-quantum confidentiality even after `K` is public, Part 2 binds a hybrid **X25519 + ML-KEM-768** KEM shared secret with `K`:
 
-1. Generate a cryptographically random 32-byte key `K`.
-2. Compute `H = lower_hex(SHA-256(K))` (64 lowercase hex characters).
-3. Generate a fresh 12-byte random nonce `iv`.
-4. Construct UTF-8 Additional Authenticated Data (AAD):
+1. Generate a cryptographically random 32-byte preimage `K` and compute `H = lower_hex(SHA-256(K))`.
+2. Perform hybrid KEM encapsulation to the receiver's `publicKeys.encryption`:
+   - Generate an ephemeral X25519 keypair and compute `ss_x25519 = X25519(eph_sk, receiver_x25519_pk)`.
+   - Encapsulate against `receiver_mlkem768_pk` using ML-KEM-768 (FIPS 203), yielding `(ss_mlkem768, mlKem768Ciphertext)`.
+3. Derive the 256-bit AEAD key via **HKDF-SHA-256**:
+   - `AEAD_KEY = HKDF-SHA-256(ikm = ss_x25519 || ss_mlkem768 || K, salt = envelope.id, info = "postmodern-v0.1-part2")`.
+4. Generate a fresh 12-byte random nonce `iv` and construct UTF-8 Additional Authenticated Data (AAD):
 
 ```text
 postmodern-v0.1:part2
@@ -101,10 +106,12 @@ postmodern-v0.1:part2
 <secretHash>
 ```
 
-5. Encrypt the UTF-8 Part 2 plaintext with **AES-256-GCM** using key `K`, nonce `iv`, AAD above, and a 128-bit authentication tag.
-6. Encode `iv` and `ciphertext||tag` as unpadded `base64url` strings.
+5. Encrypt the UTF-8 Part 2 plaintext with **AES-256-GCM** using `AEAD_KEY`, `iv`, AAD above, and a 128-bit authentication tag.
+6. Attach `suite: "x25519+ml-kem-768"`, `x25519EphemeralPublicKey`, `mlKem768Ciphertext`, `iv`, `ciphertext`, and `secretHash`.
 
-Binding `(messageId, from, to, secretHash)` into AES-GCM AAD prevents cross-message ciphertext splicing or replay across recipients. A deterministic test vector is provided in `test-vectors/atomic-reveal.json`.
+Optional **Part 1 E2EE** uses the same hybrid KEM with `AEAD_KEY = HKDF-SHA-256(ikm = ss_x25519 || ss_mlkem768, salt = envelope.id, info = "postmodern-v0.1-part1")` and AAD `postmodern-v0.1:part1\n<messageId>\n<from>\n<to>`, so relays or hosted servers cannot read Part 1 either (plaintext Part 1 remains supported for simplicity and debugging).
+
+Binding `(messageId, from, to, secretHash)` into AES-GCM AAD prevents cross-message ciphertext splicing or replay across recipients. A deterministic hybrid PQ test vector is provided in `test-vectors/atomic-reveal.json`.
 
 ## 5. Delivery Modes and State Machine
 
@@ -137,7 +144,7 @@ Step-by-step:
 
 1. **Deposit lock**: Sender locks `deposit.amount` in `deposit.currency` using one of the receiver's advertised `paymentMethods`, obtaining `depositId`.
 2. **Envelope submission**: Sender posts the signed `"atomic-reveal"` envelope (`part1`, `part2`, `payment`) to `inbox`.
-3. **Receiver validation**: Receiver validates schema, timestamp replay window, unique `id`, Ed25519 signature, and verifies via the payment method that `depositId` is currently locked for `(from, to, messageId)` with sufficient amount and matching currency.
+3. **Receiver validation**: Receiver validates schema, timestamp replay window, unique `id`, hybrid `Ed25519 + ML-DSA-65` signature, and verifies via the payment method that `depositId` is currently locked for `(from, to, messageId)` with sufficient amount and matching currency.
 4. **Part 1 triage**:
    - **Reject**: Receiver calls `claimDeposit(depositId)`, discards `part2`, and returns `403 Forbidden` with receipt `status: "rejected"`, `depositDisposition: "claimed_by_receiver"`.
    - **Accept**: Receiver computes `expiresAt = now + expirySeconds * 1000` and calls `createConditionalRefund(depositId, part2.secretHash, expiresAt)`. Receiver returns `202 Accepted` with receipt `status: "awaiting_reveal"`, `depositDisposition: "refund_pending"`, and `refund` metadata.
@@ -191,7 +198,8 @@ Maps deposits and conditional refunds to HTTP 402 + USDC on Base via an on-chain
 
 ## 7. Security Considerations
 
-- **Receiver honesty before reveal**: Part 2 is encrypted with `K`, which the receiver does not know until the sender claims the conditional refund. The receiver cannot read Part 2 and keep the deposit at the same time.
+- **Receiver honesty before reveal**: Part 2 requires both the receiver's `X25519 + ML-KEM-768` private keys AND preimage `K`, which the receiver does not know until the sender claims the conditional refund. The receiver cannot read Part 2 and keep the deposit at the same time.
+- **Post-quantum confidentiality after public `K` reveal**: When `K` is revealed on Lightning or on-chain, third-party observers still cannot decrypt Part 2 because `AEAD_KEY` mixes `ss_x25519 || ss_mlkem768 || K` via HKDF-SHA-256.
 - **Sender anti-griefing**: If a sender submits a plausible Part 1 to waste receiver triage time and refuses to reveal `K`, the conditional refund expires at `expiresAt` and the receiver keeps the deposit.
 - **Replay protection**: Receivers enforce both a timestamp window (`replayWindowMs`) and unique message `id` tracking, and check that `deposit.messageId == envelope.id`, `deposit.sender == envelope.from`, and `deposit.receiver == receiverDiscoveryUrl`.
 - **Key rotation and SSRF**: Receivers fetching `envelope.from` over HTTPS MUST validate that `from` is an HTTPS URL (in production) and disallow private/loopback IP ranges to prevent SSRF.

@@ -119,13 +119,14 @@
     <main>
       <div class="container stack-xl">
         <section class="hero">
-          <div class="eyebrow font-mono">Open protocol · Draft v0.1 · MIT</div>
+          <div class="eyebrow font-mono">Open protocol · Draft v0.1 · Hybrid Post-Quantum · MIT</div>
           <h1>Messaging where spam pays for itself.</h1>
           <p class="hero-lead">
             A minimal HTTPS messaging protocol for agents and people. Unknown
             senders attach a small refundable deposit; when your filter accepts
             their preview, a hash-locked refund returns the deposit atomically
-            as they unlock the full message.
+            as they unlock the full message—with hybrid post-quantum keys
+            protecting delivery even after the hash preimage goes public.
           </p>
           <div class="hero-actions">
             <a
@@ -188,10 +189,11 @@
               <h3 class="card-title">Split &amp; lock deposit</h3>
               <p class="card-body">
                 The sender generates a 32-byte key <code class="inline-code">K</code>
-                with <code class="inline-code">H = SHA-256(K)</code>, encrypts the
-                full body (Part 2) under AES-256-GCM, and locks a small deposit
-                (e.g. <code class="inline-code">$0.10</code>) alongside a plaintext
-                preview (Part 1).
+                with <code class="inline-code">H = SHA-256(K)</code>, binds
+                <code class="inline-code">K</code> with an <code class="inline-code">X25519 + ML-KEM-768</code>
+                shared secret via <code class="inline-code">HKDF</code> to encrypt
+                Part 2 under AES-256-GCM, and locks a small deposit
+                (e.g. <code class="inline-code">$0.10</code>) alongside Part 1.
               </p>
             </div>
 
@@ -199,10 +201,11 @@
               <div class="step-num font-mono">02</div>
               <h3 class="card-title">Agent filters Part 1</h3>
               <p class="card-body">
-                The receiver verifies the Ed25519 signature via the sender&apos;s
-                discovery document and evaluates Part 1. Spam is rejected
-                immediately (<code class="inline-code">403</code>) and the receiver
-                claims the deposit.
+                The receiver verifies both <code class="inline-code">Ed25519 + ML-DSA-65</code>
+                signatures via the sender&apos;s discovery document and evaluates
+                Part 1 (optionally E2EE). Spam is rejected immediately
+                (<code class="inline-code">403</code>) and the receiver claims
+                the deposit.
               </p>
             </div>
 
@@ -222,10 +225,10 @@
               <h3 class="card-title">Reveal K &amp; unlock</h3>
               <p class="card-body">
                 The sender claims the refund by revealing
-                <code class="inline-code">K</code>, which simultaneously lets the
-                receiver decrypt Part 2 (<code class="inline-code">200 OK</code>)
-                and optionally allowlist the sender. Ghosting past expiry forfeits
-                the deposit.
+                <code class="inline-code">K</code>. Even when <code class="inline-code">K</code>
+                is visible on-chain or on Lightning, only the receiver&apos;s
+                <code class="inline-code">X25519 + ML-KEM-768</code> private key
+                can decrypt Part 2 (<code class="inline-code">200 OK</code>).
               </p>
             </div>
           </div>
@@ -267,7 +270,18 @@
   <span class="tok-key">"version"</span>: <span class="tok-str">"0.1"</span>,
   <span class="tok-key">"id"</span>: <span class="tok-str">"https://alice.example/.well-known/postmodern.json"</span>,
   <span class="tok-key">"inbox"</span>: <span class="tok-str">"https://alice.example/inbox"</span>,
-  <span class="tok-key">"publicKey"</span>: <span class="tok-str">"ed25519:u7x2N9mQ4kP8wL3tY5cJ1hB6vR0fD2sA9eG4nM7pK1q"</span>,
+  <span class="tok-key">"publicKeys"</span>: {
+    <span class="tok-key">"signing"</span>: {
+      <span class="tok-key">"suite"</span>: <span class="tok-str">"ed25519+ml-dsa-65"</span>,
+      <span class="tok-key">"ed25519"</span>: <span class="tok-str">"ed25519:u7x2N9mQ4kP8wL3tY5cJ1hB6vR0fD2sA9eG4nM7pK1q"</span>,
+      <span class="tok-key">"mlDsa65"</span>: <span class="tok-str">"ml-dsa-65:..."</span>
+    },
+    <span class="tok-key">"encryption"</span>: {
+      <span class="tok-key">"suite"</span>: <span class="tok-str">"x25519+ml-kem-768"</span>,
+      <span class="tok-key">"x25519"</span>: <span class="tok-str">"x25519:TCaVrZVEPnj9Z8RdVmR4RHDC0buBoB1wPZbw1BEQA0c"</span>,
+      <span class="tok-key">"mlKem768"</span>: <span class="tok-str">"ml-kem-768:..."</span>
+    }
+  },
   <span class="tok-key">"deposit"</span>: {
     <span class="tok-key">"amount"</span>: <span class="tok-str">"0.10"</span>,
     <span class="tok-key">"currency"</span>: <span class="tok-str">"USD"</span>,
@@ -282,14 +296,16 @@
 
             <div class="code-card">
               <div class="code-header">
-                <span class="font-mono">Reference implementation · Node.js 22.18+ · 0 dependencies</span>
+                <span class="font-mono">Reference implementation · Node.js 22.18+ · @noble/post-quantum</span>
                 <button type="button" class="copy-btn" data-copy-target="code-quickstart">
                   <span class="copy-label">Copy</span>
                 </button>
               </div>
-              <pre class="code-pre"><code id="code-quickstart"><span class="tok-dim"># Clone and run the protocol tests and local end-to-end demo</span>
+              <pre class="code-pre"><code id="code-quickstart"><span class="tok-dim"># Clone, generate hybrid PQ keys, and run tests &amp; local demo</span>
 git clone https://github.com/uriva/postmodern.git
 cd postmodern
+npm install
+npm run keygen -- --domain alice.example
 npm test
 npm run demo</code></pre>
             </div>

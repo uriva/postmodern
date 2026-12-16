@@ -4,10 +4,15 @@ import test from "node:test";
 import { PostmodernClient } from "../src/client.ts";
 import {
   buildPart2Aad,
+  decryptPart1,
   decryptPart2,
+  encryptPart1,
   encryptPart2,
-  generateEd25519Identity,
+  exportPrivateKeyFile,
+  exportPublicKeys,
+  generateIdentity,
   hexToBytes,
+  importPrivateKeyFile,
   signEnvelope,
   verifyEnvelopeSignature,
 } from "../src/crypto.ts";
@@ -18,7 +23,22 @@ import {
   X402HashlockPaymentMethod,
 } from "../src/payment.ts";
 import { PostmodernServer } from "../src/server.ts";
-import type { AtomicRevealEnvelope, Receipt } from "../src/types.ts";
+import type {
+  AtomicRevealEnvelope,
+  EncryptedPart2,
+  HybridSignature,
+  Part1Preview,
+  PaymentProof,
+  Receipt,
+  WellKnownPublicKeys,
+} from "../src/types.ts";
+
+interface IdentitySeeds {
+  ed25519SeedHex: string;
+  mlDsa65SeedHex: string;
+  x25519SeedHex: string;
+  mlKem768SeedHex: string;
+}
 
 interface AtomicRevealVector {
   version: string;
@@ -26,21 +46,25 @@ interface AtomicRevealVector {
     messageId: string;
     from: string;
     to: string;
+    timestamp: string;
+    senderSeeds: IdentitySeeds;
+    recipientSeeds: IdentitySeeds;
     secretKeyHex: string;
     ivHex: string;
-    ivBase64Url: string;
+    ephemeralX25519SeedHex: string;
+    mlKemMsgRandHex: string;
+    part1: Part1Preview;
     plaintext: string;
+    payment: PaymentProof;
   };
   derived: {
     secretHashHex: string;
     aadUtf8: string;
+    senderPublicKeys: WellKnownPublicKeys;
+    recipientPublicKeys: WellKnownPublicKeys;
   };
-  expectedPart2: {
-    algorithm: "aes-256-gcm";
-    iv: string;
-    ciphertext: string;
-    secretHash: string;
-  };
+  expectedPart2: EncryptedPart2;
+  expectedSignature: HybridSignature;
 }
 
 async function createTestHarness(initialTime = "2026-12-16T12:00:00.000Z") {
@@ -51,9 +75,9 @@ async function createTestHarness(initialTime = "2026-12-16T12:00:00.000Z") {
   };
 
   const escrow = new MockPaymentMethod({ now: clock });
-  const bobId = await generateEd25519Identity();
-  const aliceId = await generateEd25519Identity();
-  const spammerId = await generateEd25519Identity();
+  const bobId = await generateIdentity();
+  const aliceId = await generateIdentity();
+  const spammerId = await generateIdentity();
 
   const bob = new PostmodernServer({
     identity: bobId,
@@ -127,22 +151,40 @@ async function createTestHarness(initialTime = "2026-12-16T12:00:00.000Z") {
   };
 }
 
-test("deterministic atomic-reveal test vector matches Web Crypto output", async () => {
+test("deterministic hybrid PQ atomic-reveal test vector matches implementation", async () => {
   const vectorPath = new URL("../test-vectors/atomic-reveal.json", import.meta.url);
   const vector = JSON.parse(await readFile(vectorPath, "utf8")) as AtomicRevealVector;
 
+  const sender = await generateIdentity({
+    ed25519Seed: hexToBytes(vector.inputs.senderSeeds.ed25519SeedHex),
+    mlDsa65Seed: hexToBytes(vector.inputs.senderSeeds.mlDsa65SeedHex),
+    x25519Seed: hexToBytes(vector.inputs.senderSeeds.x25519SeedHex),
+    mlKem768Seed: hexToBytes(vector.inputs.senderSeeds.mlKem768SeedHex),
+  });
+  const recipient = await generateIdentity({
+    ed25519Seed: hexToBytes(vector.inputs.recipientSeeds.ed25519SeedHex),
+    mlDsa65Seed: hexToBytes(vector.inputs.recipientSeeds.mlDsa65SeedHex),
+    x25519Seed: hexToBytes(vector.inputs.recipientSeeds.x25519SeedHex),
+    mlKem768Seed: hexToBytes(vector.inputs.recipientSeeds.mlKem768SeedHex),
+  });
+
+  assert.deepEqual(exportPublicKeys(sender), vector.derived.senderPublicKeys);
+  assert.deepEqual(exportPublicKeys(recipient), vector.derived.recipientPublicKeys);
+
   const encrypted = await encryptPart2({
     plaintext: vector.inputs.plaintext,
+    recipientEncryption: recipient.publicKeys.encryption,
     messageId: vector.inputs.messageId,
     from: vector.inputs.from,
     to: vector.inputs.to,
     secretKey: hexToBytes(vector.inputs.secretKeyHex),
     iv: hexToBytes(vector.inputs.ivHex),
+    ephemeralX25519Seed: hexToBytes(vector.inputs.ephemeralX25519SeedHex),
+    mlKemMsgRand: hexToBytes(vector.inputs.mlKemMsgRandHex),
   });
 
+  assert.deepEqual(encrypted.part2, vector.expectedPart2);
   assert.equal(encrypted.part2.secretHash, vector.derived.secretHashHex);
-  assert.equal(encrypted.part2.iv, vector.expectedPart2.iv);
-  assert.equal(encrypted.part2.ciphertext, vector.expectedPart2.ciphertext);
   assert.equal(
     new TextDecoder().decode(
       buildPart2Aad({
@@ -155,9 +197,28 @@ test("deterministic atomic-reveal test vector matches Web Crypto output", async 
     vector.derived.aadUtf8,
   );
 
+  const signed = await signEnvelope(
+    {
+      version: "0.1",
+      id: vector.inputs.messageId,
+      from: vector.inputs.from,
+      to: vector.inputs.to,
+      timestamp: vector.inputs.timestamp,
+      mode: "atomic-reveal",
+      part1: vector.inputs.part1,
+      part2: encrypted.part2,
+      payment: vector.inputs.payment,
+    },
+    sender,
+    { deterministicMlDsa: true },
+  );
+  assert.deepEqual(signed.signature, vector.expectedSignature);
+  assert.equal(await verifyEnvelopeSignature(signed, sender.publicKeys.signing), true);
+
   const decrypted = await decryptPart2({
     part2: vector.expectedPart2,
     secretKey: vector.inputs.secretKeyHex,
+    recipientIdentity: recipient,
     messageId: vector.inputs.messageId,
     from: vector.inputs.from,
     to: vector.inputs.to,
@@ -169,7 +230,20 @@ test("deterministic atomic-reveal test vector matches Web Crypto output", async 
     decryptPart2({
       part2: vector.expectedPart2,
       secretKey: vector.inputs.secretKeyHex,
+      recipientIdentity: recipient,
       messageId: "msg_wrong_id",
+      from: vector.inputs.from,
+      to: vector.inputs.to,
+    }),
+  );
+
+  // Wrong receiver private key MUST fail to decrypt Part 2 even WITH valid K.
+  await assert.rejects(
+    decryptPart2({
+      part2: vector.expectedPart2,
+      secretKey: vector.inputs.secretKeyHex,
+      recipientIdentity: sender,
+      messageId: vector.inputs.messageId,
       from: vector.inputs.from,
       to: vector.inputs.to,
     }),
@@ -349,11 +423,12 @@ test("allowlisted 0-deposit fast path and 402 fallback for unknown senders", asy
   }
 });
 
-test("invalid Ed25519 signature is rejected with 401", async () => {
+test("tampered Ed25519 or ML-DSA-65 signature is rejected with 401", async () => {
   const h = await createTestHarness();
   try {
     const encrypted = await encryptPart2({
       plaintext: "tampered test",
+      recipientEncryption: h.bobId.publicKeys.encryption,
       messageId: "msg_tampered_1",
       from: h.aliceServer.discoveryUrl,
       to: h.bob.discoveryUrl,
@@ -382,26 +457,193 @@ test("invalid Ed25519 signature is rejected with 401", async () => {
           currency: "USD",
         },
       },
-      h.aliceId.privateKey,
+      h.aliceId,
     ) as AtomicRevealEnvelope;
 
-    assert.equal(await verifyEnvelopeSignature(signed, h.aliceId.publicKeyString), true);
+    assert.equal(await verifyEnvelopeSignature(signed, h.aliceId.publicKeys.signing), true);
 
-    const tampered: AtomicRevealEnvelope = {
+    // 1. Tampered payload fails verification.
+    const tamperedBody: AtomicRevealEnvelope = {
       ...signed,
-      part1: { ...signed.part1, subject: "Altered subject" },
+      part1: { subject: "Altered subject", summary: "Original summary" },
     };
-    assert.equal(await verifyEnvelopeSignature(tampered, h.aliceId.publicKeyString), false);
+    assert.equal(await verifyEnvelopeSignature(tamperedBody, h.aliceId.publicKeys.signing), false);
 
-    const res = await fetch(h.bob.inboxUrl, {
+    // 2. Tampered Ed25519 signature (with intact ML-DSA-65 signature) must fail.
+    const flipChar = (s: string, prefixLen: number) => {
+      const ch = s[prefixLen];
+      return s.slice(0, prefixLen) + (ch === "A" ? "B" : "A") + s.slice(prefixLen + 1);
+    };
+    const tamperedEd25519: AtomicRevealEnvelope = {
+      ...signed,
+      signature: {
+        ...signed.signature,
+        ed25519: flipChar(signed.signature.ed25519, "ed25519:".length),
+      },
+    };
+    assert.equal(await verifyEnvelopeSignature(tamperedEd25519, h.aliceId.publicKeys.signing), false);
+    const resEd = await fetch(h.bob.inboxUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(tampered),
+      body: JSON.stringify(tamperedEd25519),
     });
-    assert.equal(res.status, 401);
+    assert.equal(resEd.status, 401);
+
+    // 3. Tampered ML-DSA-65 signature (with intact Ed25519 signature) must fail.
+    const tamperedMlDsa: AtomicRevealEnvelope = {
+      ...signed,
+      signature: {
+        ...signed.signature,
+        mlDsa65: flipChar(signed.signature.mlDsa65, "ml-dsa-65:".length),
+      },
+    };
+    assert.equal(await verifyEnvelopeSignature(tamperedMlDsa, h.aliceId.publicKeys.signing), false);
+    const resMlDsa = await fetch(h.bob.inboxUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(tamperedMlDsa),
+    });
+    assert.equal(resMlDsa.status, 401);
   } finally {
     await h.cleanup();
   }
+});
+
+test("wrong receiver private key cannot decrypt Part 2 even with valid K", async () => {
+  const bob = await generateIdentity();
+  const eavesdropper = await generateIdentity();
+  const messageId = "msg_confidential_1";
+  const from = "https://alice.example/.well-known/postmodern.json";
+  const to = "https://bob.example/.well-known/postmodern.json";
+
+  const bundle = await encryptPart2({
+    plaintext: "Confidential payload even after K is broadcast on-chain",
+    recipientEncryption: bob.publicKeys.encryption,
+    messageId,
+    from,
+    to,
+  });
+
+  // Intended receiver with valid K decrypts cleanly.
+  const plaintext = await decryptPart2({
+    part2: bundle.part2,
+    secretKey: bundle.secretKeyHex,
+    recipientIdentity: bob,
+    messageId,
+    from,
+    to,
+  });
+  assert.equal(plaintext, "Confidential payload even after K is broadcast on-chain");
+
+  // Third party who observed K on-chain/HTLC cannot decrypt without Bob's X25519 + ML-KEM-768 keys.
+  await assert.rejects(
+    decryptPart2({
+      part2: bundle.part2,
+      secretKey: bundle.secretKeyHex,
+      recipientIdentity: eavesdropper,
+      messageId,
+      from,
+      to,
+    }),
+  );
+});
+
+test("optional Part 1 E2EE hides preview from relays and delivers cleanly end-to-end", async () => {
+  const h = await createTestHarness();
+  try {
+    const result = await h.aliceClient.sendAtomicReveal({
+      to: h.bob.discoveryUrl,
+      part1: {
+        subject: "Private security audit",
+        summary: "Encrypted preview hidden from relays.",
+        senderName: "Alice",
+      },
+      part2Plaintext: "Full confidential audit report.",
+      encryptPart1: true,
+    });
+
+    assert.equal(result.envelope.part1.encrypted, true);
+    assert.equal(result.httpStatus, 200);
+    assert.equal(result.finalReceipt?.status, "delivered");
+    assert.equal(result.finalReceipt?.depositDisposition, "refunded_to_sender");
+
+    const delivered = h.bob.getDeliveredMessages();
+    assert.equal(delivered.length, 1);
+    assert.equal(delivered[0].part1.subject, "Private security audit");
+    assert.equal(delivered[0].body, "Full confidential audit report.");
+
+    // Eavesdropper cannot decrypt encrypted Part 1.
+    const encryptedPart1 = await encryptPart1({
+      part1: { subject: "Secret preview", summary: "Relay cannot read this" },
+      recipientEncryption: h.bobId.publicKeys.encryption,
+      messageId: "msg_p1_e2ee",
+      from: h.aliceServer.discoveryUrl,
+      to: h.bob.discoveryUrl,
+    });
+    const decryptedPart1 = await decryptPart1({
+      part1: encryptedPart1,
+      recipientIdentity: h.bobId,
+      messageId: "msg_p1_e2ee",
+      from: h.aliceServer.discoveryUrl,
+      to: h.bob.discoveryUrl,
+    });
+    assert.equal(decryptedPart1.subject, "Secret preview");
+
+    await assert.rejects(
+      decryptPart1({
+        part1: encryptedPart1,
+        recipientIdentity: h.spammerId,
+        messageId: "msg_p1_e2ee",
+        from: h.aliceServer.discoveryUrl,
+        to: h.bob.discoveryUrl,
+      }),
+    );
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("hybrid PQ keypair export/import round-trip preserves signing and decryption", async () => {
+  const original = await generateIdentity();
+  const keyFile = await exportPrivateKeyFile(original, {
+    id: "https://alice.example/.well-known/postmodern.json",
+    inbox: "https://alice.example/inbox",
+  });
+  const restored = await importPrivateKeyFile(keyFile);
+
+  assert.deepEqual(exportPublicKeys(restored), exportPublicKeys(original));
+
+  const bundle = await encryptPart2({
+    plaintext: "Round-trip decryption check",
+    recipientEncryption: original.publicKeys.encryption,
+    messageId: "msg_roundtrip_1",
+    from: "https://bob.example/.well-known/postmodern.json",
+    to: "https://alice.example/.well-known/postmodern.json",
+  });
+  const decrypted = await decryptPart2({
+    part2: bundle.part2,
+    secretKey: bundle.secretKeyHex,
+    recipientIdentity: restored,
+    messageId: "msg_roundtrip_1",
+    from: "https://bob.example/.well-known/postmodern.json",
+    to: "https://alice.example/.well-known/postmodern.json",
+  });
+  assert.equal(decrypted, "Round-trip decryption check");
+
+  const signed = await signEnvelope(
+    {
+      version: "0.1",
+      id: "msg_roundtrip_sig",
+      from: "https://alice.example/.well-known/postmodern.json",
+      to: "https://bob.example/.well-known/postmodern.json",
+      timestamp: "2026-12-16T12:00:00.000Z",
+      mode: "direct",
+      part1: { subject: "Hello", summary: "Round-trip signature" },
+      body: "Signed with restored hybrid PQ identity",
+    },
+    restored,
+  );
+  assert.equal(await verifyEnvelopeSignature(signed, original.publicKeys.signing), true);
 });
 
 test("lightning-htlc and x402-hashlock stubs expose typed offers and fail cleanly", async () => {
