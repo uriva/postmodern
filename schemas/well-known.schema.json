@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/uriva/postmodern/schemas/well-known.schema.json",
+  "title": "Postmodern Well-Known Discovery Document (v0.1)",
+  "description": "Published at https://<domain>/.well-known/postmodern.json to advertise an inbox endpoint, Ed25519 public key, and refundable deposit terms.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "inbox", "publicKey", "deposit"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "format": "uri",
+      "description": "Canonical URI of this discovery document."
+    },
+    "inbox": {
+      "type": "string",
+      "format": "uri",
+      "description": "HTTPS endpoint that receives signed Postmodern envelopes via POST."
+    },
+    "publicKey": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9_-]{43}$",
+      "description": "Raw 32-byte Ed25519 public key encoded as unpadded base64url with an ed25519: prefix."
+    },
+    "deposit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency", "expirySeconds", "paymentMethods"],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+          "description": "Required refundable deposit amount as a decimal string."
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Currency or unit identifier (for example USD, USDC, or SAT)."
+        },
+        "expirySeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of seconds after acceptance during which the sender may claim the conditional refund by revealing K."
+        },
+        "paymentMethods": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Payment method identifier (for example mock, lightning-htlc, or x402-hashlock)."
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Payment-method-specific parameters required to lock deposits and settle conditional refunds."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": "0.1",
+  "description": "Deterministic AES-256-GCM and SHA-256 hashlock test vector for Postmodern atomic reveal.",
+  "inputs": {
+    "messageId": "msg_vector_0001",
+    "from": "https://alice.example/.well-known/postmodern.json",
+    "to": "https://bob.example/.well-known/postmodern.json",
+    "secretKeyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+    "ivBase64Url": "oKGio6Slpqeoqaqr",
+    "plaintext": "Full technical writeup: apply index on (tenant_id, created_at DESC) to reduce p99 latency from 180ms to 42ms."
+  },
+  "derived": {
+    "secretHashHex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+    "aadUtf8": "postmodern-v0.1:part2\nmsg_vector_0001\nhttps://alice.example/.well-known/postmodern.json\nhttps://bob.example/.well-known/postmodern.json\n630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd"
+  },
+  "expectedPart2": {
+    "algorithm": "aes-256-gcm",
+    "iv": "oKGio6Slpqeoqaqr",
+    "ciphertext": "oG0QQWW_Z9wKC-6wZhbgqQLFLXXnx3hM_X5W6gaLHG-2Ez_fwExzFSv5aqlnDtyQIzdmKxC1ewokOlQ_0FDB9ef_rE9EysSSkYaKe-ruvIP0K8fFsaT3GZdVWOje922lt7RG2CPa4Luq6Wsjq71Z_RHy5Mt8_CTcqf8Z-Fw",
+    "secretHash": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd"
+  }
+}

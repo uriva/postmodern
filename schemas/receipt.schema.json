@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/uriva/postmodern/schemas/receipt.schema.json",
+  "title": "Postmodern Inbox Receipt (v0.1)",
+  "description": "Receipt returned by a receiver inbox describing message state, deposit disposition, and conditional refund terms.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "messageId", "status", "timestamp", "depositDisposition"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "messageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "payment_required",
+        "awaiting_reveal",
+        "delivered",
+        "rejected",
+        "expired",
+        "decrypt_failed"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "depositDisposition": {
+      "type": "string",
+      "enum": [
+        "none",
+        "refund_pending",
+        "refunded_to_sender",
+        "claimed_by_receiver"
+      ]
+    },
+    "refund": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["refundId", "method", "depositId", "secretHash", "expiresAt"],
+      "properties": {
+        "refundId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "depositId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "secretHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "paymentTerms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency", "expirySeconds", "paymentMethods"],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expirySeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "paymentMethods": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "details": { "type": "object", "additionalProperties": true }
+            }
+          }
+        }
+      }
+    },
+    "reason": {
+      "type": "string"
+    }
+  }
+}

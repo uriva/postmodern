@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/uriva/postmodern/schemas/envelope.schema.json",
+  "title": "Postmodern Signed Envelope (v0.1)",
+  "description": "Signed message envelope submitted to a receiver inbox via POST.",
+  "type": "object",
+  "required": ["version", "id", "from", "to", "timestamp", "mode", "part1", "signature"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Sender-generated unique message identifier."
+    },
+    "from": {
+      "type": "string",
+      "format": "uri",
+      "description": "Sender discovery document URI."
+    },
+    "to": {
+      "type": "string",
+      "format": "uri",
+      "description": "Receiver discovery document URI."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp used for replay protection."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["direct", "atomic-reveal"]
+    },
+    "part1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "summary"],
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "body": {
+      "type": "string",
+      "description": "Plaintext message body for allowlisted direct mode."
+    },
+    "part2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "iv", "ciphertext", "secretHash"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "aes-256-gcm"
+        },
+        "iv": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16}$",
+          "description": "12-byte AES-256-GCM nonce encoded as unpadded base64url."
+        },
+        "ciphertext": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "AES-256-GCM ciphertext concatenated with 16-byte authentication tag, encoded as unpadded base64url."
+        },
+        "secretHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 digest of the 32-byte encryption key K."
+        }
+      }
+    },
+    "payment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "depositId", "amount", "currency"],
+      "properties": {
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "depositId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9_-]{86}$",
+      "description": "64-byte Ed25519 signature over the canonical envelope signing input, encoded as unpadded base64url with an ed25519: prefix."
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "mode": { "const": "direct" }
+      },
+      "required": ["body"],
+      "not": {
+        "anyOf": [
+          { "required": ["part2"] },
+          { "required": ["payment"] }
+        ]
+      }
+    },
+    {
+      "properties": {
+        "mode": { "const": "atomic-reveal" }
+      },
+      "required": ["part2", "payment"],
+      "not": {
+        "required": ["body"]
+      }
+    }
+  ]
+}
